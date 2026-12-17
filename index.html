@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Web Models · 01 头颅三体结构</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #fff;
+      color: #242424;
+      font:
+        14px system-ui,
+        sans-serif;
+      --green: #242424;
+    }
+    body,
+    button {
+      font-family: system-ui, "Noto Sans CJK SC", sans-serif;
+    }
+    header,
+    .row,
+    footer,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    header {
+      padding: 0 3%;
+      height: 68px;
+      border-bottom: 1px solid #e5e5e5;
+      background: #fff;
+    }
+    header b {
+      font-size: 17px;
+    }
+    small,
+    output,
+    #angles {
+      font: 12px monospace;
+      color: var(--green);
+      letter-spacing: 0.05em;
+    }
+    header small {
+      margin-right: 18px;
+    }
+    button {
+      font-size: 13px;
+      border: 1px solid #e5e5e5;
+      padding: 7px 13px;
+      border-radius: 6px;
+      background: #fff;
+      color: inherit;
+      cursor: pointer;
+    }
+    button:hover {
+      border-color: #242424;
+    }
+    button.on {
+      background: #242424;
+      color: white;
+      border-color: #242424;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 310px;
+      min-height: calc(100dvh - 68px);
+    }
+    article {
+      display: flex;
+      flex-direction: column;
+      padding: 20px 3%;
+      min-width: 0;
+    }
+    nav {
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    #stage {
+      position: relative;
+      flex: 1;
+      min-height: 420px;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    footer {
+      font-size: 12px;
+      color: #777;
+    }
+    aside {
+      padding: 14px 25px;
+      background: #fff;
+      border-left: 1px solid #e5e5e5;
+    }
+    h3 {
+      font-size: 15px;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    section {
+      padding: 10px 0;
+      border-bottom: 1px solid #e5e5e5;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+    }
+    input {
+      accent-color: #242424;
+      cursor: pointer;
+    }
+    input[type="range"] {
+      width: 100%;
+      height: 14px;
+      margin: 6px 0 7px;
+    }
+    output {
+      font-size: 14px;
+    }
+    p {
+      font-size: 12px;
+      color: #777;
+      line-height: 1.7;
+      margin: 5px 0;
+    }
+    input[type="checkbox"] {
+      vertical-align: middle;
+      margin: 0 6px 0 0;
+    }
+    #toggles {
+      display: flex;
+      gap: 14px;
+      padding-top: 18px;
+      flex-wrap: wrap;
+    }
+    @media (max-width: 760px) {
+      main {
+        display: block;
+      }
+      header small {
+        display: none;
+      }
+      aside {
+        border-top: 1px solid #e5e5e5;
+      }
+      #stage {
+        height: 55dvh;
+        min-height: 300px;
+      }
+      nav {
+        gap: 4px;
+      }
+      button {
+        padding: 6px 9px;
+      }
+      footer {
+        font-size: 11px;
+      }
+      article {
+        padding: 14px 2%;
+      }
+    }
+  </style>
+  <header>
+    <b><small>WEB MODELS　/　01</small>头颅 · 三体结构</b>
+    <div>
+      <button id="reset">复位</button>
+      <button class="on" id="save">导出 PNG</button>
+    </div>
+  </header>
+  <main>
+    <article>
+      <nav id="views"></nav>
+      <div id="stage"><canvas id="c"></canvas></div>
+      <footer>
+        <span>拖动旋转 · 滚轮缩放 · 双击回正</span><span id="angles"></span>
+      </footer>
+    </article>
+    <aside id="panel">
+      <div class="row"><b>形体参数</b><small>R = 1</small></div>
+    </aside>
+  </main>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id),
+      canvas = $("c"),
+      ctx = canvas.getContext("2d"),
+      pi = Math.PI,
+      rad = pi / 180,
+      { sin, cos, tan, sqrt, max, min } = Math;
+    const presets = {
+      三分之四: [68, 12],
+      正面: [0, 0],
+      侧面: [90, 0],
+      俯视: [90, 90],
+      仰视: [90, -90],
+      背面: [180, 0],
+    };
+    const defaults = {
+      length: 1.5,
+      tilt: 15,
+      face: 1,
+      height: 2,
+      angle: 15,
+      radius: 0.46,
+      back: 0,
+    };
+    let p = { ...defaults },
+      yaw = 68,
+      pitch = 12,
+      zoom = 1;
+    const groups = [
+      [
+        "颅体 · 椭球",
+        [
+          ["tilt", "前端抬起", 0, 35, 1, "°"],
+          ["length", "前后轴倍率", 1, 2, 0.01, "×"],
+        ],
+        "仅绕左右轴旋转，不带动面弧。",
+      ],
+      [
+        "面部 · 半圆柱侧面",
+        [
+          ["face", "圆弧半径", 0.45, 1.2, 0.01],
+          ["height", "向下延伸", 1, 2.5, 0.01],
+        ],
+        "顶部正中相切，始终垂直于地面。",
+      ],
+      [
+        "斜柱 · 圆柱",
+        [
+          ["angle", "后倾角（相对竖直）", 0, 35, 1, "°"],
+          ["radius", "截面半径", 0.2, 0.7, 0.01],
+          ["back", "上端后移", 0, 0.6, 0.01],
+        ],
+        "后移为 0 时，上端位于颅体中心。",
+      ],
+    ];
+    for (const [name, [a, b]] of Object.entries(presets)) {
+      const btn = document.createElement("button");
+      btn.textContent = name;
+      btn.onclick = () => {
+        yaw = a;
+        pitch = b;
+        zoom = 1;
+        schedule();
+      };
+      $("views").append(btn);
+    }
+    for (const [i, [title, fields, note]] of groups.entries()) {
+      let s = document.createElement("section");
+      s.innerHTML = `<h3><small>0${i + 1}</small>${title}</h3>`;
+      for (let [key, label, lo, hi, step, suffix = ""] of fields) {
+        let l = document.createElement("label");
+        l.innerHTML = `<span class="row">${label}<output></output></span><input type="range" min="${lo}" max="${hi}" step="${step}" id="${key}">`;
+        let input = l.lastChild;
+        input.value = p[key];
+        input.oninput = () => {
+          p[key] = +input.value;
+          l.querySelector("output").value =
+            p[key].toFixed(step === 1 ? 0 : 2) + suffix;
+          schedule();
+        };
+        s.append(l);
+      }
+      s.insertAdjacentHTML("beforeend", `<p>${note}</p>`);
+      $("panel").append(s);
+    }
+    $("panel").insertAdjacentHTML(
+      "beforeend",
+      '<div id="toggles"><label><input id="guides" type="checkbox" checked>结构线</label><label><input id="hidden" type="checkbox" checked>遮挡虚线</label><label><input id="scale" type="checkbox">标尺</label></div>',
+    );
+    let queued = false;
+    function schedule() {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(draw);
+      }
+    }
+    function draw() {
+      queued = false;
+      const d = min(devicePixelRatio || 1, 2) * 1.5,
+        W = (canvas.width = Math.round(canvas.clientWidth * d)),
+        H = (canvas.height = Math.round(canvas.clientHeight * d));
+      if (!W || !H) return;
+      const A = yaw * rad,
+        B = pitch * rad,
+        ca = cos(A),
+        sa = sin(A),
+        cb = cos(B),
+        sb = sin(B),
+        S = min(W / 4.6, H / 4.25) * zoom,
+        mid = -0.5 * cb * cb;
+      // Orthographic viewing ray, in world coordinates (+Z is forward).
+      const dx = sa * cb,
+        dy = sb,
+        dz = ca * cb;
+      function project([x, y, z]) {
+        return [
+          W / 2 + S * (x * ca - z * sa),
+          H / 2 - S * (y * cb - (x * sa + z * ca) * sb - mid),
+        ];
+      }
+      const a = p.tilt * rad,
+        c = cos(a),
+        s = sin(a),
+        L = p.length;
+      const b = p.angle * rad,
+        C = cos(b),
+        T = sin(b),
+        end = 2 / C;
+      // Support point of the tilted ellipsoid in the +Z direction.
+      const front = Math.hypot(L * c, s),
+        top = ((L * L - 1) * s * c) / front;
+      function skull(x, y, z) {
+        return [x, y * c + L * z * s, -y * s + L * z * c];
+      }
+      function face(u, v) {
+        return [p.face * sin(u), top - v, front + p.face * (cos(u) - 1)];
+      }
+      function tube(u, v, r = p.radius) {
+        let z = r * cos(u);
+        return [r * sin(u), -v * C - z * T, -v * T + z * C - p.back];
+      }
+      function local(x, y, z) {
+        return [x, y * c - z * s, (y * s + z * c) / L];
+      }
+      const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+      const unit = (v) => v.map((x) => x / Math.hypot(...v));
+      const ray = local(dx, dy, dz),
+        rr = dot(ray, ray),
+        du = dz * C - dy * T,
+        dv = -dy * C - dz * T;
+      // Test only the points on the ink paths, not every pixel of the canvas.
+      function hidden([x, y, z]) {
+        const eps = 0.0001,
+          q = local(x, y, z),
+          k = dot(q, ray),
+          disc = k * k - rr * (dot(q, q) - 1);
+        if (disc > 1e-10 && sqrt(disc) - k > eps * rr) return true;
+        const u = (z + p.back) * C - y * T,
+          v = -y * C - (z + p.back) * T;
+        const A = dx * dx + du * du,
+          B = x * dx + u * du,
+          D = B * B - A * (x * x + u * u - p.radius * p.radius);
+        if (D > 1e-10 && A > 1e-10) {
+          for (const t of [(-B - sqrt(D)) / A, (-B + sqrt(D)) / A])
+            if (t > eps && v + t * dv >= 0 && v + t * dv <= end) return true;
+        }
+        if (Math.abs(dv) > 1e-9)
+          for (const cap of [0, end]) {
+            let t = (cap - v) / dv;
+            if (
+              t > eps &&
+              (x + t * dx) ** 2 + (u + t * du) ** 2 <= p.radius ** 2
+            )
+              return true;
+          }
+        const f = z - front + p.face,
+          g = x * dx + f * dz,
+          h = dx * dx + dz * dz,
+          j = g * g - h * (x * x + f * f - p.face * p.face);
+        if (h > 1e-10 && j > 1e-10)
+          for (const t of [(-g - sqrt(j)) / h, (-g + sqrt(j)) / h])
+            if (
+              t > eps &&
+              f + t * dz >= 0 &&
+              y + t * dy <= top &&
+              y + t * dy >= top - p.height
+            )
+              return true;
+        return false;
+      }
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, W, H);
+      ctx.lineJoin = ctx.lineCap = "round";
+      const dashed = $("hidden").checked;
+      function curve(f, width = 2, showBack = true) {
+        let last, back;
+        for (let i = 0; i <= 480; i++) {
+          const pt = f(i / 480);
+          if (!pt) {
+            if (last) ctx.stroke();
+            last = null;
+            continue;
+          }
+          const xy = project(pt),
+            hide = hidden(pt);
+          if (!last || hide !== back) {
+            if (last) ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(...(last || xy));
+            ctx.strokeStyle = hide ? "#aaa" : width < 1.5 ? "#666" : "#191919";
+            ctx.lineWidth = d * (hide ? 0.95 : width);
+            ctx.setLineDash(hide ? [5 * d, 5 * d] : []);
+            back = hide;
+          }
+          if (!hide || (dashed && showBack)) ctx.lineTo(...xy);
+          else ctx.moveTo(...xy);
+          last = xy;
+        }
+        if (last) ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // The silhouette is a great circle perpendicular to the ray in unit-sphere space.
+      const n = unit(ray),
+        e =
+          Math.abs(n[0]) < 0.9
+            ? unit([0, n[2], -n[1]])
+            : unit([-n[2], 0, n[0]]),
+        g = [
+          n[1] * e[2] - n[2] * e[1],
+          n[2] * e[0] - n[0] * e[2],
+          n[0] * e[1] - n[1] * e[0],
+        ];
+      curve(
+        (t) =>
+          skull(
+            ...e.map((x, i) => x * cos(t * 2 * pi) + g[i] * sin(t * 2 * pi)),
+          ),
+        2.35,
+      );
+      for (const v of [0, p.height])
+        curve((t) => face((t - 0.5) * pi, v), 1.95);
+      for (const u of [-pi / 2, pi / 2]) curve((t) => face(u, t * p.height));
+      if (Math.abs(cb) > 0.001)
+        curve(
+          (t) =>
+            face(
+              Math.atan2(ca, -sa) + (sa > 0 ? (ca >= 0 ? -pi : pi) : 0),
+              t * p.height,
+            ),
+          2.3,
+          false,
+        );
+      for (const v of [0, end]) curve((t) => tube(t * 2 * pi, v), 1.8);
+      if (Math.hypot(dx, du) > 0.001)
+        for (const u of [Math.atan2(-du, dx), Math.atan2(-du, dx) + pi])
+          curve((t) => tube(u, t * end), 2.1);
+      // Cylinder / skull junction: solve the intersection along each generator.
+      const axis = local(0, -C, -T),
+        aa = dot(axis, axis);
+      curve(
+        (t) => {
+          let u = 2 * pi * t,
+            q = local(...tube(u, 0)),
+            b = dot(q, axis),
+            disc = b * b - aa * (dot(q, q) - 1);
+          if (disc < 0) return null;
+          let v = (sqrt(disc) - b) / aa;
+          return v >= 0 && v <= end ? tube(u, v) : null;
+        },
+        1.65,
+        false,
+      );
+      if ($("guides").checked) {
+        curve((t) => skull(sin(2 * pi * t), 0, cos(2 * pi * t)), 1.25);
+        curve((t) => skull(0, sin(2 * pi * t), cos(2 * pi * t)), 1);
+        curve((t) => face((t - 0.5) * pi, p.height / 2), 1.1);
+        curve((t) => face(0, t * p.height), 1.1);
+        curve((t) => tube(0, t * end, 0), 1);
+        let [x, y] = project([0, 0, 0]);
+        ctx.fillStyle = "#444";
+        ctx.beginPath();
+        ctx.arc(x, y, d * 2, 0, 2 * pi);
+        ctx.fill();
+      }
+      if ($("scale").checked && Math.abs(cb) > 0.15) {
+        let left = W / 2 - 1.89 * S;
+        ctx.strokeStyle = "#999";
+        ctx.lineWidth = d;
+        ctx.beginPath();
+        ctx.font = `${12 * d}px monospace`;
+        ctx.fillStyle = "#666";
+        for (let i = 1; i >= -2; i--) {
+          let y = project([0, i, 0])[1];
+          ctx.moveTo(left - 5 * d, y);
+          ctx.lineTo(left + 5 * d, y);
+          if (i > -2) {
+            ctx.moveTo(left, y);
+            ctx.lineTo(left, y + S * cb);
+            ctx.fillText("1", left - 19 * d, y + (S * cb) / 2 + 4 * d);
+          }
+        }
+        ctx.stroke();
+      }
+      $("angles").textContent = `${Math.round(yaw)}° / ${Math.round(pitch)}°`;
+      for (const btn of $("views").children) {
+        let [a, b] = presets[btn.textContent];
+        btn.classList.toggle("on", a === yaw && b === pitch);
+      }
+    }
+    for (let i of document.querySelectorAll("input[type=range]")) i.oninput();
+    $("toggles").onchange = schedule;
+    let drag;
+    canvas.onpointerdown = (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      drag = [e.clientX, e.clientY, yaw, pitch];
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag) return;
+      yaw = (drag[2] + (drag[0] - e.clientX) * 0.42 + 3600) % 360;
+      pitch = max(-90, min(90, drag[3] + (e.clientY - drag[1]) * 0.42));
+      schedule();
+    };
+    canvas.onlostpointercapture = () => (drag = null);
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      zoom = min(3, max(0.5, zoom * Math.exp(-e.deltaY * 0.001)));
+      schedule();
+    };
+    canvas.ondblclick = () => $("views").firstChild.click();
+    $("reset").onclick = () => {
+      for (let [k, v] of Object.entries(defaults)) {
+        $(k).value = v;
+        $(k).oninput();
+      }
+      $("hidden").checked = $("guides").checked = true;
+      $("scale").checked = false;
+      canvas.ondblclick();
+    };
+    $("save").onclick = () => {
+      draw();
+      let a = document.createElement("a");
+      a.download = "web-models-01-head.png";
+      a.href = canvas.toDataURL();
+      a.click();
+    };
+    new ResizeObserver(schedule).observe(canvas);
+    draw();
+  </script>
+</html>
