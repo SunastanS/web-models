@@ -108,13 +108,13 @@
     }
     h3 {
       font-size: 15px;
-      margin: 0 0 10px;
+      margin: 0 0 6px;
       display: flex;
       align-items: center;
       gap: 10px;
     }
     section {
-      padding: 10px 0;
+      padding: 8px 0;
       border-bottom: 1px solid #e5e5e5;
     }
     label {
@@ -128,7 +128,7 @@
     input[type="range"] {
       width: 100%;
       height: 14px;
-      margin: 6px 0 7px;
+      margin: 4px 0 5px;
     }
     output {
       font-size: 14px;
@@ -145,7 +145,7 @@
     }
     #toggles {
       display: flex;
-      gap: 14px;
+      gap: 9px;
       padding-top: 18px;
       flex-wrap: wrap;
     }
@@ -217,6 +217,8 @@
       tilt: 15,
       face: 1,
       height: 2,
+      jaw: 75,
+      lift: 0.4,
       angle: 15,
       radius: 0.46,
       back: 0,
@@ -235,12 +237,14 @@
         "仅绕左右轴旋转，不带动面弧。",
       ],
       [
-        "面部 · 半圆柱侧面",
+        "面部 · 直纹面",
         [
           ["face", "圆弧半径", 0.45, 1.2, 0.01],
           ["height", "向下延伸", 1, 2.5, 0.01],
+          ["jaw", "下缘宽度", 50, 100, 1, "%"],
+          ["lift", "下颌角抬高", 0, 0.8, 0.01],
         ],
-        "顶部正中相切，始终垂直于地面。",
+        "下巴中点固定，两侧沿直线收窄。",
       ],
       [
         "斜柱 · 圆柱",
@@ -284,7 +288,7 @@
     }
     $("panel").insertAdjacentHTML(
       "beforeend",
-      '<div id="toggles"><label><input id="guides" type="checkbox" checked>结构线</label><label><input id="hidden" type="checkbox" checked>遮挡虚线</label><label><input id="scale" type="checkbox">标尺</label></div>',
+      '<div id="toggles"><label><input id="guides" type="checkbox" checked>结构线</label><label><input id="hidden" type="checkbox" checked>遮挡虚线</label><label><input id="rulings" type="checkbox">母线</label><label><input id="scale" type="checkbox">标尺</label></div>',
     );
     let queued = false;
     function schedule() {
@@ -331,8 +335,72 @@
       function skull(x, y, z) {
         return [x, y * c + L * z * s, -y * s + L * z * c];
       }
+      // u pairs equal angles on both arcs. v is distance fraction along a straight ruling.
+      const taper = 1 - p.jaw / 100;
       function face(u, v) {
-        return [p.face * sin(u), top - v, front + p.face * (cos(u) - 1)];
+        const x = p.face * sin(u),
+          inset = 1 - cos(u);
+        return [
+          x * (1 - v * taper),
+          top - v * (p.height - p.lift * inset),
+          front - p.face * inset,
+        ];
+      }
+      // A ray meets a ruling when the point lies on its projected line.
+      // Bracket roots in angle, then refine on the actual surface, not a triangle mesh.
+      const sections = 96;
+      function ruling(u) {
+        const [x, y, z] = face(u, 0),
+          [X, Y] = face(u, 1),
+          a = X - x,
+          b = Y - y;
+        const nx = b * dz,
+          ny = -a * dz,
+          nz = a * dy - b * dx;
+        return { u, x, z, a, b, nx, ny, nz, offset: nx * x + ny * y + nz * z };
+      }
+      const lines = Array.from({ length: sections + 1 }, (_, i) =>
+        ruling(pi * (i / sections - 0.5)),
+      );
+      function faceHides(x, y, z) {
+        if (
+          (y > top && dy >= 0) ||
+          (y < top - p.height && dy <= 0) ||
+          (z > front && dz >= 0) ||
+          (z < front - p.face && dz <= 0)
+        )
+          return false;
+        const side = (l) => l.nx * x + l.ny * y + l.nz * z - l.offset;
+        let left = lines[0],
+          fl = side(left);
+        for (let i = 1; i <= sections; i++) {
+          let right = lines[i],
+            fr = side(right);
+          if (fl * fr <= 0 && fl !== fr) {
+            let lo = left,
+              hi = right;
+            for (let j = 0; j < 15; j++) {
+              const m = ruling((lo.u + hi.u) / 2);
+              if (side(m) * fl > 0) lo = m;
+              else hi = m;
+            }
+            const l = Math.abs(side(lo)) < Math.abs(side(hi)) ? lo : hi;
+            const qx = x - l.x,
+              qy = y - top,
+              qz = z - l.z,
+              along = qx * dx + qy * dy + qz * dz;
+            const k = l.a * dx + l.b * dy,
+              den = l.nx * l.nx + l.ny * l.ny + l.nz * l.nz;
+            if (den > 1e-12) {
+              const v = (qx * l.a + qy * l.b - k * along) / den;
+              if (v >= -1e-6 && v <= 1.000001 && v * k - along > 0.0001)
+                return true;
+            }
+          }
+          left = right;
+          fl = fr;
+        }
+        return false;
       }
       function tube(u, v, r = p.radius) {
         let z = r * cos(u);
@@ -372,20 +440,7 @@
             )
               return true;
           }
-        const f = z - front + p.face,
-          g = x * dx + f * dz,
-          h = dx * dx + dz * dz,
-          j = g * g - h * (x * x + f * f - p.face * p.face);
-        if (h > 1e-10 && j > 1e-10)
-          for (const t of [(-g - sqrt(j)) / h, (-g + sqrt(j)) / h])
-            if (
-              t > eps &&
-              f + t * dz >= 0 &&
-              y + t * dy <= top &&
-              y + t * dy >= top - p.height
-            )
-              return true;
-        return false;
+        return faceHides(x, y, z);
       }
       ctx.fillStyle = "#fff";
       ctx.fillRect(0, 0, W, H);
@@ -436,19 +491,43 @@
           ),
         2.35,
       );
-      for (const v of [0, p.height])
-        curve((t) => face((t - 0.5) * pi, v), 1.95);
-      for (const u of [-pi / 2, pi / 2]) curve((t) => face(u, t * p.height));
-      if (Math.abs(cb) > 0.001)
+      for (const v of [0, 1]) curve((t) => face((t - 0.5) * pi, v), 1.95);
+      for (const u of [-pi / 2, pi / 2]) curve((t) => face(u, t));
+      // Silhouette where the surface normal is perpendicular to the viewing ray.
+      function facing(u, v) {
+        const h = p.height - p.lift * (1 - cos(u));
+        return (
+          -dx * sin(u) * h +
+          dy * p.face * taper * sin(u) ** 2 +
+          dz *
+            (-cos(u) * h + v * taper * ((p.height - p.lift) * cos(u) + p.lift))
+        );
+      }
+      for (const sign of [-1, 1])
         curve(
-          (t) =>
-            face(
-              Math.atan2(ca, -sa) + (sa > 0 ? (ca >= 0 ? -pi : pi) : 0),
-              t * p.height,
-            ),
+          (v) => {
+            let a = 0,
+              b = (sign * pi) / 2,
+              f = facing(a, v),
+              g = facing(b, v);
+            if (Math.abs(f) < 1e-10)
+              return sign === 1 && Math.abs(dx) > 1e-8 ? face(0, v) : null;
+            if (f * g >= 0) return null;
+            for (let j = 0; j < 24; j++) {
+              const m = (a + b) / 2;
+              if (f * facing(m, v) > 0) a = m;
+              else b = m;
+            }
+            return face((a + b) / 2, v);
+          },
           2.3,
           false,
         );
+      if ($("rulings").checked)
+        for (let i = -5; i <= 5; i++) {
+          if (i !== 0 || !$("guides").checked)
+            curve((v) => face((pi * i) / 12, v), 0.8);
+        }
       for (const v of [0, end]) curve((t) => tube(t * 2 * pi, v), 1.8);
       if (Math.hypot(dx, du) > 0.001)
         for (const u of [Math.atan2(-du, dx), Math.atan2(-du, dx) + pi])
@@ -472,8 +551,8 @@
       if ($("guides").checked) {
         curve((t) => skull(sin(2 * pi * t), 0, cos(2 * pi * t)), 1.25);
         curve((t) => skull(0, sin(2 * pi * t), cos(2 * pi * t)), 1);
-        curve((t) => face((t - 0.5) * pi, p.height / 2), 1.1);
-        curve((t) => face(0, t * p.height), 1.1);
+        curve((t) => face((t - 0.5) * pi, 0.5), 1.1);
+        curve((t) => face(0, t), 1.1);
         curve((t) => tube(0, t * end, 0), 1);
         let [x, y] = project([0, 0, 0]);
         ctx.fillStyle = "#444";
@@ -532,7 +611,7 @@
         $(k).oninput();
       }
       $("hidden").checked = $("guides").checked = true;
-      $("scale").checked = false;
+      $("rulings").checked = $("scale").checked = false;
       canvas.ondblclick();
     };
     $("save").onclick = () => {
