@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Web Models · 01 头颅三体结构</title>
+  /><title>Web Models · 头颅结构</title>
   <style>
     * {
       box-sizing: border-box;
@@ -176,9 +176,35 @@
         padding: 14px 2%;
       }
     }
+    #layers {
+      margin-bottom: 14px;
+      gap: 0;
+    }
+    #layers button {
+      padding: 9px 20px;
+      border-radius: 0;
+      font-weight: 600;
+    }
+    #layers button:first-child {
+      border-radius: 7px 0 0 7px;
+    }
+    #layers button:last-child {
+      border-radius: 0 7px 7px 0;
+    }
+    #layers button[aria-pressed="true"] {
+      background: #222;
+      color: #fff;
+      border-color: #222;
+    }
+    #layers button[aria-pressed="false"] {
+      color: #666;
+    }
+    [hidden] {
+      display: none !important;
+    }
   </style>
   <header>
-    <b><small>WEB MODELS　/　01</small>头颅 · 三体结构</b>
+    <b><small>WEB MODELS　/　HEAD</small>头颅结构</b>
     <div>
       <button id="reset">复位</button>
       <button class="on" id="save">导出 PNG</button>
@@ -186,6 +212,10 @@
   </header>
   <main>
     <article>
+      <nav id="layers" aria-label="结构层次">
+        <button id="basic">01　概括三体</button
+        ><button id="cut">02　切面体块</button>
+      </nav>
       <nav id="views"></nav>
       <div id="stage"><canvas id="c"></canvas></div>
       <footer>
@@ -205,7 +235,7 @@
       rad = pi / 180,
       { sin, cos, tan, sqrt, max, min } = Math;
     const presets = {
-      三分之四: [68, 12],
+      三分之四: [44, 6],
       正面: [0, 0],
       侧面: [90, 0],
       俯视: [90, 90],
@@ -223,9 +253,51 @@
       radius: 0.46,
       back: 0,
     };
-    let p = { ...defaults },
-      yaw = 68,
-      pitch = 12,
+    const cutDefaults = {
+      length: 1.5,
+      tilt: 15,
+      slope: 36,
+      offset: 0.72,
+      chin: 0.18,
+      reach: 0.12,
+      drop: 1.86,
+      jawWidth: 0.35,
+      raiseJaw: 0.38,
+    };
+    const cutGroups = [
+      [
+        "颅体 · 椭球",
+        [
+          ["tilt", "前端抬起", 5, 22, 1, "°"],
+          ["length", "前后轴倍率", 1.2, 1.7, 0.01, "×"],
+        ],
+        "",
+      ],
+      [
+        "斜切面",
+        [
+          ["slope", "切面仰角", 30, 44, 1, "°"],
+          ["offset", "切面偏距", 0.6, 0.77, 0.01],
+        ],
+        "从颅底向前上方切入，偏距越小，切口越大。",
+      ],
+      [
+        "面部 · 多面体",
+        [
+          ["drop", "下巴高度（中心以下）", 1.76, 2.1, 0.01],
+          ["chin", "下巴半宽", 0.13, 0.25, 0.01],
+          ["reach", "下巴前伸", 0, 0.2, 0.01],
+          ["jawWidth", "下颌角半宽", 0.3, 0.46, 0.01],
+          ["raiseJaw", "下颌角抬高", 0.2, 0.43, 0.01],
+        ],
+        "",
+      ],
+    ];
+    const models = [{ ...defaults }, { ...cutDefaults }];
+    let detailed = location.hash !== "#01";
+    let p = models[+detailed],
+      yaw = 44,
+      pitch = 6,
       zoom = 1;
     const groups = [
       [
@@ -267,24 +339,37 @@
       };
       $("views").append(btn);
     }
-    for (const [i, [title, fields, note]] of groups.entries()) {
-      let s = document.createElement("section");
-      s.innerHTML = `<h3><small>0${i + 1}</small>${title}</h3>`;
-      for (let [key, label, lo, hi, step, suffix = ""] of fields) {
-        let l = document.createElement("label");
-        l.innerHTML = `<span class="row">${label}<output></output></span><input type="range" min="${lo}" max="${hi}" step="${step}" id="${key}">`;
-        let input = l.lastChild;
-        input.value = p[key];
-        input.oninput = () => {
-          p[key] = +input.value;
-          l.querySelector("output").value =
-            p[key].toFixed(step === 1 ? 0 : 2) + suffix;
-          schedule();
-        };
-        s.append(l);
+    function panel() {
+      p = models[+detailed];
+      $("basic").setAttribute("aria-pressed", !detailed);
+      $("cut").setAttribute("aria-pressed", detailed);
+      $("rulings").parentElement.hidden = detailed;
+      $("panel")
+        .querySelectorAll("section")
+        .forEach((el) => el.remove());
+      for (const [i, [title, fields, note]] of (detailed
+        ? cutGroups
+        : groups
+      ).entries()) {
+        let s = document.createElement("section");
+        s.innerHTML = `<h3><small>0${i + 1}</small>${title}</h3>`;
+        for (let [key, label, lo, hi, step, suffix = ""] of fields) {
+          let l = document.createElement("label");
+          l.innerHTML = `<span class="row">${label}<output></output></span><input type="range" min="${lo}" max="${hi}" step="${step}" id="${key}">`;
+          let input = l.lastChild;
+          input.value = p[key];
+          input.oninput = () => {
+            p[key] = +input.value;
+            l.querySelector("output").value =
+              p[key].toFixed(step === 1 ? 0 : 2) + suffix;
+            schedule();
+          };
+          s.append(l);
+          input.oninput();
+        }
+        if (note) s.insertAdjacentHTML("beforeend", `<p>${note}</p>`);
+        $("toggles").before(s);
       }
-      s.insertAdjacentHTML("beforeend", `<p>${note}</p>`);
-      $("panel").append(s);
     }
     $("panel").insertAdjacentHTML(
       "beforeend",
@@ -325,7 +410,7 @@
         c = cos(a),
         s = sin(a),
         L = p.length;
-      const b = p.angle * rad,
+      const b = (p.angle ?? 0) * rad,
         C = cos(b),
         T = sin(b),
         end = 2 / C;
@@ -336,7 +421,7 @@
         return [x, y * c + L * z * s, -y * s + L * z * c];
       }
       // u pairs equal angles on both arcs. v is distance fraction along a straight ruling.
-      const taper = 1 - p.jaw / 100;
+      const taper = detailed ? 0 : 1 - p.jaw / 100;
       function face(u, v) {
         const x = p.face * sin(u),
           inset = 1 - cos(u);
@@ -359,9 +444,11 @@
           nz = a * dy - b * dx;
         return { u, x, z, a, b, nx, ny, nz, offset: nx * x + ny * y + nz * z };
       }
-      const lines = Array.from({ length: sections + 1 }, (_, i) =>
-        ruling(pi * (i / sections - 0.5)),
-      );
+      const lines = detailed
+        ? []
+        : Array.from({ length: sections + 1 }, (_, i) =>
+            ruling(pi * (i / sections - 0.5)),
+          );
       function faceHides(x, y, z) {
         if (
           (y > top && dy >= 0) ||
@@ -415,12 +502,115 @@
         rr = dot(ray, ray),
         du = dz * C - dy * T,
         dv = -dy * C - dz * T;
+      const cutModel = detailed ? facets() : null;
+      function facets() {
+        // Rotate the world plane into unit-sphere space. The rim is an exact circle there.
+        const beta = p.slope * rad - a,
+          normal = unit([0, -cos(beta), L * sin(beta)]),
+          dist = p.offset;
+        const radius = sqrt(1 - dist * dist),
+          side = (q) => dot(q, normal) - dist;
+        function rim(u) {
+          const h = radius * cos(u);
+          return skull(
+            radius * sin(u),
+            dist * normal[1] + h * normal[2],
+            dist * normal[2] - h * normal[1],
+          );
+        }
+        const sub = (v, w) => v.map((x, i) => x - w[i]);
+        const cross = ([x, y, z], [X, Y, Z]) => [
+          y * Z - z * Y,
+          z * X - x * Z,
+          x * Y - y * X,
+        ];
+        const mix = (v, w, t) => v.map((x, i) => x + (w[i] - x) * t);
+        const mirror = ([x, y, z]) => [-x, y, z];
+        const ring = (f, m, r) => [f, m, r, mirror(r), mirror(m), mirror(f)];
+        const upper = ring(rim(38 * rad), rim(90 * rad), rim(148 * rad));
+        const chin = [p.chin, -p.drop, upper[0][2] + p.reach],
+          jaw = [p.jawWidth, -p.drop + p.raiseJaw, upper[2][2] + 0.06];
+        // Intersect the two cheek planes with the sloping underside. No diagonal splits.
+        function cheek(i, lower) {
+          const n = cross(sub(upper[i], upper[1]), sub(lower, upper[1]));
+          return (t) => {
+            const [x, y, z] = mix(chin, jaw, t);
+            return x - dot(n, sub([x, y, z], lower)) / n[0];
+          };
+        }
+        const F = cheek(0, chin),
+          R = cheek(2, jaw),
+          t = (R(0) - F(0)) / (F(1) - F(0) - R(1) + R(0));
+        const corner = mix(chin, jaw, t);
+        corner[0] = F(t);
+        const lower = ring(chin, corner, jaw);
+        const points = upper.concat(lower),
+          polygons = [[6, 7, 8, 9, 10, 11]];
+        for (let i = 0; i < 6; i++) {
+          const j = (i + 1) % 6;
+          polygons.push([i, j, j + 6, i + 6]);
+        }
+        const eye = [dx, dy, dz],
+          cutRay = dot(ray, normal);
+        const planes = polygons.map((indices) => {
+          const vs = indices.map((i) => points[i]),
+            n = unit(cross(sub(vs[1], vs[0]), sub(vs[2], vs[0]))),
+            den = dot(n, eye);
+          const edges = vs.map((v, i) => [
+            v,
+            cross(n, sub(vs[(i + 1) % vs.length], v)),
+          ]);
+          return { vs, n, den, edges };
+        });
+        function hides(pt, q, k, disc) {
+          if (disc > 1e-10) {
+            const root = sqrt(disc);
+            let near = (-k - root) / rr,
+              far = (-k + root) / rr;
+            if (cutRay > 1e-9) far = min(far, -side(q) / cutRay);
+            else if (cutRay < -1e-9) near = max(near, -side(q) / cutRay);
+            else if (side(q) > 1e-8) far = -1;
+            if (far > max(near, 0) + 1e-5) return true;
+          }
+          for (const { vs, n, den, edges } of planes) {
+            if (Math.abs(den) < 1e-9) continue;
+            const t = dot(n, sub(vs[0], pt)) / den;
+            if (t < 1e-5) continue;
+            const hit = pt.map((x, i) => x + t * eye[i]);
+            if (edges.every(([v, e]) => dot(e, sub(hit, v)) >= -1e-8))
+              return true;
+          }
+          return false;
+        }
+        function ink() {
+          curve((t) => rim(t * 2 * pi), 1.7);
+          const line = (v, w, width) => curve((t) => mix(v, w, t), width);
+          for (let i = 0; i < 6; i++) {
+            const j = (i + 1) % 6;
+            line(upper[i], upper[j], 1.45);
+            line(lower[i], lower[j], 2.1);
+            const outline =
+              planes[i + 1].den * planes[((i + 5) % 6) + 1].den <= 0;
+            line(upper[i], lower[i], outline ? 2.25 : 1.55);
+          }
+          if ($("guides").checked) {
+            curve((t) => clip(sin(2 * pi * t), 0, cos(2 * pi * t)), 1);
+            curve((t) => clip(0, sin(2 * pi * t), cos(2 * pi * t)), 1);
+            line(mix(upper[0], upper[5], 0.5), mix(lower[0], lower[5], 0.5), 1);
+          }
+        }
+        function clip(x, y, z) {
+          return side([x, y, z]) > 1e-9 ? null : skull(x, y, z);
+        }
+        return { hides, ink, clip };
+      }
       // Test only the points on the ink paths, not every pixel of the canvas.
       function hidden([x, y, z]) {
         const eps = 0.0001,
           q = local(x, y, z),
           k = dot(q, ray),
           disc = k * k - rr * (dot(q, q) - 1);
+        if (detailed) return cutModel.hides([x, y, z], q, k, disc);
         if (disc > 1e-10 && sqrt(disc) - k > eps * rr) return true;
         const u = (z + p.back) * C - y * T,
           v = -y * C - (z + p.back) * T;
@@ -486,79 +676,83 @@
         ];
       curve(
         (t) =>
-          skull(
+          (detailed ? cutModel.clip : skull)(
             ...e.map((x, i) => x * cos(t * 2 * pi) + g[i] * sin(t * 2 * pi)),
           ),
         2.35,
       );
-      for (const v of [0, 1]) curve((t) => face((t - 0.5) * pi, v), 1.95);
-      for (const u of [-pi / 2, pi / 2]) curve((t) => face(u, t));
-      // Silhouette where the surface normal is perpendicular to the viewing ray.
-      function facing(u, v) {
-        const h = p.height - p.lift * (1 - cos(u));
-        return (
-          -dx * sin(u) * h +
-          dy * p.face * taper * sin(u) ** 2 +
-          dz *
-            (-cos(u) * h + v * taper * ((p.height - p.lift) * cos(u) + p.lift))
-        );
-      }
-      for (const sign of [-1, 1])
+      if (detailed) cutModel.ink();
+      else {
+        for (const v of [0, 1]) curve((t) => face((t - 0.5) * pi, v), 1.95);
+        for (const u of [-pi / 2, pi / 2]) curve((t) => face(u, t));
+        // Silhouette where the surface normal is perpendicular to the viewing ray.
+        function facing(u, v) {
+          const h = p.height - p.lift * (1 - cos(u));
+          return (
+            -dx * sin(u) * h +
+            dy * p.face * taper * sin(u) ** 2 +
+            dz *
+              (-cos(u) * h +
+                v * taper * ((p.height - p.lift) * cos(u) + p.lift))
+          );
+        }
+        for (const sign of [-1, 1])
+          curve(
+            (v) => {
+              let a = 0,
+                b = (sign * pi) / 2,
+                f = facing(a, v),
+                g = facing(b, v);
+              if (Math.abs(f) < 1e-10)
+                return sign === 1 && Math.abs(dx) > 1e-8 ? face(0, v) : null;
+              if (f * g >= 0) return null;
+              for (let j = 0; j < 24; j++) {
+                const m = (a + b) / 2;
+                if (f * facing(m, v) > 0) a = m;
+                else b = m;
+              }
+              return face((a + b) / 2, v);
+            },
+            2.3,
+            false,
+          );
+        if ($("rulings").checked)
+          for (let i = -5; i <= 5; i++) {
+            if (i !== 0 || !$("guides").checked)
+              curve((v) => face((pi * i) / 12, v), 0.8);
+          }
+        for (const v of [0, end]) curve((t) => tube(t * 2 * pi, v), 1.8);
+        if (Math.hypot(dx, du) > 0.001)
+          for (const u of [Math.atan2(-du, dx), Math.atan2(-du, dx) + pi])
+            curve((t) => tube(u, t * end), 2.1);
+        // Cylinder / skull junction: solve the intersection along each generator.
+        const axis = local(0, -C, -T),
+          aa = dot(axis, axis);
         curve(
-          (v) => {
-            let a = 0,
-              b = (sign * pi) / 2,
-              f = facing(a, v),
-              g = facing(b, v);
-            if (Math.abs(f) < 1e-10)
-              return sign === 1 && Math.abs(dx) > 1e-8 ? face(0, v) : null;
-            if (f * g >= 0) return null;
-            for (let j = 0; j < 24; j++) {
-              const m = (a + b) / 2;
-              if (f * facing(m, v) > 0) a = m;
-              else b = m;
-            }
-            return face((a + b) / 2, v);
+          (t) => {
+            let u = 2 * pi * t,
+              q = local(...tube(u, 0)),
+              b = dot(q, axis),
+              disc = b * b - aa * (dot(q, q) - 1);
+            if (disc < 0) return null;
+            let v = (sqrt(disc) - b) / aa;
+            return v >= 0 && v <= end ? tube(u, v) : null;
           },
-          2.3,
+          1.65,
           false,
         );
-      if ($("rulings").checked)
-        for (let i = -5; i <= 5; i++) {
-          if (i !== 0 || !$("guides").checked)
-            curve((v) => face((pi * i) / 12, v), 0.8);
+        if ($("guides").checked) {
+          curve((t) => skull(sin(2 * pi * t), 0, cos(2 * pi * t)), 1.25);
+          curve((t) => skull(0, sin(2 * pi * t), cos(2 * pi * t)), 1);
+          curve((t) => face((t - 0.5) * pi, 0.5), 1.1);
+          curve((t) => face(0, t), 1.1);
+          curve((t) => tube(0, t * end, 0), 1);
+          let [x, y] = project([0, 0, 0]);
+          ctx.fillStyle = "#444";
+          ctx.beginPath();
+          ctx.arc(x, y, d * 2, 0, 2 * pi);
+          ctx.fill();
         }
-      for (const v of [0, end]) curve((t) => tube(t * 2 * pi, v), 1.8);
-      if (Math.hypot(dx, du) > 0.001)
-        for (const u of [Math.atan2(-du, dx), Math.atan2(-du, dx) + pi])
-          curve((t) => tube(u, t * end), 2.1);
-      // Cylinder / skull junction: solve the intersection along each generator.
-      const axis = local(0, -C, -T),
-        aa = dot(axis, axis);
-      curve(
-        (t) => {
-          let u = 2 * pi * t,
-            q = local(...tube(u, 0)),
-            b = dot(q, axis),
-            disc = b * b - aa * (dot(q, q) - 1);
-          if (disc < 0) return null;
-          let v = (sqrt(disc) - b) / aa;
-          return v >= 0 && v <= end ? tube(u, v) : null;
-        },
-        1.65,
-        false,
-      );
-      if ($("guides").checked) {
-        curve((t) => skull(sin(2 * pi * t), 0, cos(2 * pi * t)), 1.25);
-        curve((t) => skull(0, sin(2 * pi * t), cos(2 * pi * t)), 1);
-        curve((t) => face((t - 0.5) * pi, 0.5), 1.1);
-        curve((t) => face(0, t), 1.1);
-        curve((t) => tube(0, t * end, 0), 1);
-        let [x, y] = project([0, 0, 0]);
-        ctx.fillStyle = "#444";
-        ctx.beginPath();
-        ctx.arc(x, y, d * 2, 0, 2 * pi);
-        ctx.fill();
       }
       if ($("scale").checked && Math.abs(cb) > 0.15) {
         let left = W / 2 - 1.89 * S;
@@ -585,7 +779,18 @@
         btn.classList.toggle("on", a === yaw && b === pitch);
       }
     }
-    for (let i of document.querySelectorAll("input[type=range]")) i.oninput();
+    const hiddenLines = [true, false];
+    function switchLayer(next) {
+      hiddenLines[+detailed] = $("hidden").checked;
+      detailed = next;
+      $("hidden").checked = hiddenLines[+detailed];
+      history.replaceState(null, "", next ? "#02" : "#01");
+      panel();
+    }
+    $("basic").onclick = () => switchLayer(false);
+    $("cut").onclick = () => switchLayer(true);
+    $("hidden").checked = !detailed;
+    panel();
     $("toggles").onchange = schedule;
     let drag;
     canvas.onpointerdown = (e) => {
@@ -606,18 +811,21 @@
     };
     canvas.ondblclick = () => $("views").firstChild.click();
     $("reset").onclick = () => {
-      for (let [k, v] of Object.entries(defaults)) {
+      for (let [k, v] of Object.entries(detailed ? cutDefaults : defaults)) {
         $(k).value = v;
         $(k).oninput();
       }
-      $("hidden").checked = $("guides").checked = true;
+      $("hidden").checked = !detailed;
+      $("guides").checked = true;
       $("rulings").checked = $("scale").checked = false;
       canvas.ondblclick();
     };
     $("save").onclick = () => {
       draw();
       let a = document.createElement("a");
-      a.download = "web-models-01-head.png";
+      a.download = detailed
+        ? "web-models-02-facets.png"
+        : "web-models-01-head.png";
       a.href = canvas.toDataURL();
       a.click();
     };
